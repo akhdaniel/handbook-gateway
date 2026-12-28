@@ -1,5 +1,7 @@
 """Measures a private Cloud Run service. Run it in Cloud Shell:  python3 measure.py URL"""
+import functools
 import json
+import socket
 import subprocess
 import sys
 import time
@@ -8,6 +10,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 URL = sys.argv[1]
+socket.getaddrinfo = functools.lru_cache(socket.getaddrinfo)   # look the address up once
 
 
 def gcloud(*args):
