@@ -1,0 +1,50 @@
+name: deploy
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write          # lets this job prove to Google who it is
+
+env:
+  PROJECT: ${{ vars.GCP_PROJECT }}
+  REGION: asia-southeast2
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Name the image after the commit
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+          echo "IMAGE=$REGION-docker.pkg.dev/$PROJECT/apps/gateway:$SHA" >> "$GITHUB_ENV"
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github
+          service_account: deployer@${{ vars.GCP_PROJECT }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          tags: ${{ env.IMAGE }}
+          push: true
+          cache-from: type=gha
+
+      - name: Deploy
+        run: |
+          gcloud run deploy gateway --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
+            --service-account "gateway-run@$PROJECT.iam.gserviceaccount.com" \
+            --set-env-vars "VERSION=$SHA" --set-secrets "TENANTS=tenants:latest" \
+            --cpu 1 --memory 512Mi --concurrency 40 --min-instances 0 --max-instances 2 \
+            --no-allow-unauthenticated --quiet
