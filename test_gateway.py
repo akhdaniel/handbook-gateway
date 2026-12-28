@@ -64,3 +64,11 @@ def test_tenants_come_from_the_environment():
     t = gateway.load_tenants("abc:acme:6000:8,def:tiny:600:2")
     assert t["abc"].name == "acme" and t["def"].bucket.per_minute == 600 and t["def"].max_parallel == 2
     assert gateway.load_tenants("") == {}
+
+
+def test_error_is_visible_only_inside_the_stream():
+    gateway.app.state.backend = FakeBackend(ttft=0, gap=0, error_rate=1)
+    answer = post({"prompt": "hi", "max_tokens": 5})
+    assert answer.status_code == 200
+    assert "ConnectionError" in answer.text and "[DONE]" not in answer.text
+    assert answer.headers["x-version"] == gateway.VERSION

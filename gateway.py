@@ -51,7 +51,7 @@ async def ask(body: Ask, request: Request, x_api_key: str = Header()):
         return JSONResponse({"error": "token limit reached"}, 429, {"Retry-After": str(int(wait) + 1)})
     tenant.running += 1
     return StreamingResponse(events(body, tenant, reserved), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "x-version": VERSION})
 
 
 async def events(body: Ask, tenant: Tenant, reserved: int):
